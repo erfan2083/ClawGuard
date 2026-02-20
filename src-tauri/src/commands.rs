@@ -9,6 +9,21 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 static DRY_RUN: AtomicBool = AtomicBool::new(false);
 
+/// Validate a username to prevent command injection.
+/// Only allows alphanumeric chars, hyphens, underscores, 1-32 chars.
+fn validate_username(username: &str) -> Result<(), String> {
+    if username.is_empty() || username.len() > 32 {
+        return Err("Username must be between 1 and 32 characters.".to_string());
+    }
+    if !username.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+        return Err("Username may only contain letters, numbers, hyphens, and underscores.".to_string());
+    }
+    if username.starts_with('-') {
+        return Err("Username must not start with a hyphen.".to_string());
+    }
+    Ok(())
+}
+
 // ─── Connection ───────────────────────────────────────────────
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -315,6 +330,8 @@ pub fn preview_ssh_hardening(
     key_path: String,
     new_username: String,
 ) -> Result<HardeningPreview, String> {
+    validate_username(&new_username)?;
+
     let config = SshConfig {
         host: host.clone(),
         port,
@@ -417,6 +434,8 @@ pub fn apply_ssh_hardening(
     key_path: String,
     new_username: String,
 ) -> Result<HardeningResult, String> {
+    validate_username(&new_username)?;
+
     if DRY_RUN.load(Ordering::Relaxed) {
         activity_log::add_entry(
             LogLevel::DryRun,

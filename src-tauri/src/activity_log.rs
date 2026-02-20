@@ -71,15 +71,17 @@ pub fn get_entries() -> Vec<LogEntry> {
     }
 }
 
+/// Pre-compiled regex patterns for secret redaction.
+static SECRET_PATTERNS: once_cell::sync::Lazy<[(regex::Regex, &str); 2]> =
+    once_cell::sync::Lazy::new(|| [
+        (regex::Regex::new(r"(?i)(password|passwd|secret|token|api_key|apikey)\s*[=:]\s*\S+").unwrap(), "$1=***REDACTED***"),
+        (regex::Regex::new(r"(?i)(Authorization:\s*Bearer\s+)\S+").unwrap(), "${1}***REDACTED***"),
+    ]);
+
 /// Redact potential secrets from log strings.
 fn redact_secrets(input: &str) -> String {
     let mut result = input.to_string();
-    // Redact common secret patterns
-    let patterns = [
-        (regex::Regex::new(r"(?i)(password|passwd|secret|token|api_key|apikey)\s*[=:]\s*\S+").unwrap(), "$1=***REDACTED***"),
-        (regex::Regex::new(r"(?i)(Authorization:\s*Bearer\s+)\S+").unwrap(), "${1}***REDACTED***"),
-    ];
-    for (re, replacement) in &patterns {
+    for (re, replacement) in SECRET_PATTERNS.iter() {
         result = re.replace_all(&result, *replacement).to_string();
     }
     result

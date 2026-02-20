@@ -1,9 +1,10 @@
-import type { WizardStep } from "../types";
+import type { WizardStep, CompletedSteps } from "../types";
 
 interface SidebarProps {
   currentStep: WizardStep;
   setCurrentStep: (step: WizardStep) => void;
   connected: boolean;
+  completedSteps: CompletedSteps;
 }
 
 const STEPS: { id: WizardStep; label: string; number: number }[] = [
@@ -64,14 +65,20 @@ const styles: Record<string, React.CSSProperties> = {
     borderColor: "#3b82f6",
     color: "#fff",
   },
+  stepNumberCompleted: {
+    background: "#22c55e",
+    borderColor: "#22c55e",
+    color: "#fff",
+  },
 };
 
-export function Sidebar({ currentStep, setCurrentStep, connected }: SidebarProps) {
+export function Sidebar({ currentStep, setCurrentStep, connected, completedSteps }: SidebarProps) {
   return (
     <div style={styles.sidebar}>
       {STEPS.map((step) => {
         const isActive = currentStep === step.id;
         const isDisabled = step.id !== "connection" && !connected;
+        const isCompleted = !!completedSteps[step.id];
         return (
           <div
             key={step.id}
@@ -86,9 +93,10 @@ export function Sidebar({ currentStep, setCurrentStep, connected }: SidebarProps
               style={{
                 ...styles.stepNumber,
                 ...(isActive ? styles.stepNumberActive : {}),
+                ...(!isActive && isCompleted ? styles.stepNumberCompleted : {}),
               }}
             >
-              {step.number}
+              {isCompleted && !isActive ? "\u2713" : step.number}
             </div>
             <span>{step.label}</span>
           </div>

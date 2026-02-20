@@ -1,5 +1,5 @@
-import { useState } from "react";
-import type { ConnectionConfig, ConnectionResult } from "../types";
+import { useState, useEffect } from "react";
+import type { ConnectionConfig, ConnectionResult, ServerProfile } from "../types";
 
 interface Props {
   config: ConnectionConfig;
@@ -7,6 +7,7 @@ interface Props {
   connected: boolean;
   setConnected: (v: boolean) => void;
   onNext: () => void;
+  onComplete: () => void;
 }
 
 const s: Record<string, React.CSSProperties> = {
@@ -87,12 +88,67 @@ const s: Record<string, React.CSSProperties> = {
     fontSize: 12,
     cursor: "pointer",
   },
+  profileCard: {
+    background: "#18181b",
+    border: "1px solid #27272a",
+    borderRadius: 6,
+    padding: "16px",
+    marginBottom: 20,
+  },
+  profileItem: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    padding: "8px 12px",
+    borderBottom: "1px solid #1a1a1e",
+    cursor: "pointer",
+    fontSize: 13,
+    color: "#d4d4d8",
+  },
+  profileDelete: {
+    padding: "2px 8px",
+    borderRadius: 4,
+    border: "1px solid #ef444430",
+    background: "transparent",
+    color: "#ef4444",
+    fontSize: 11,
+    cursor: "pointer",
+  },
+  btnSave: {
+    padding: "6px 14px",
+    borderRadius: 6,
+    border: "1px solid #22c55e30",
+    background: "transparent",
+    color: "#22c55e",
+    fontWeight: 500,
+    fontSize: 12,
+    cursor: "pointer",
+    marginTop: 8,
+    marginLeft: 8,
+  },
 };
 
-export function ConnectionStep({ config, updateConfig, connected, setConnected, onNext }: Props) {
+export function ConnectionStep({ config, updateConfig, connected, setConnected, onNext, onComplete }: Props) {
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<ConnectionResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [profiles, setProfiles] = useState<ServerProfile[]>([]);
+  const [profileName, setProfileName] = useState("");
+  const [showSaveProfile, setShowSaveProfile] = useState(false);
+
+  useEffect(() => {
+    loadProfiles();
+  }, []);
+
+  const loadProfiles = async () => {
+    try {
+      const { invoke } = await import("@tauri-apps/api/core");
+      const res = (await invoke("load_profiles")) as ServerProfile[];
+      setProfiles(res);
+    } catch {
+      // Not in Tauri environment
+    }
+  };
 
   const handleTest = async () => {
     setLoading(true);
@@ -108,6 +164,7 @@ export function ConnectionStep({ config, updateConfig, connected, setConnected, 
       })) as ConnectionResult;
       setResult(res);
       setConnected(res.success);
+      if (res.success) onComplete();
     } catch (e: any) {
       setError(String(e));
       setConnected(false);
@@ -131,6 +188,46 @@ export function ConnectionStep({ config, updateConfig, connected, setConnected, 
     }
   };
 
+  const handleSaveProfile = async () => {
+    if (!profileName.trim()) return;
+    try {
+      const { invoke } = await import("@tauri-apps/api/core");
+      await invoke("save_profile", {
+        name: profileName,
+        host: config.host,
+        port: config.port,
+        username: config.username,
+        keyPath: config.key_path,
+        isTailscaleIp: config.host.startsWith("100."),
+      });
+      setProfileName("");
+      setShowSaveProfile(false);
+      await loadProfiles();
+    } catch (e: any) {
+      setError("Failed to save profile: " + String(e));
+    }
+  };
+
+  const handleLoadProfile = (profile: ServerProfile) => {
+    updateConfig({
+      host: profile.host,
+      port: profile.port,
+      username: profile.username,
+      key_path: profile.key_path,
+    });
+  };
+
+  const handleDeleteProfile = async (id: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    try {
+      const { invoke } = await import("@tauri-apps/api/core");
+      await invoke("delete_profile", { id });
+      await loadProfiles();
+    } catch {
+      // ignore
+    }
+  };
+
   const isTailscaleIp = config.host.startsWith("100.");
 
   return (
@@ -141,6 +238,37 @@ export function ConnectionStep({ config, updateConfig, connected, setConnected, 
         authentication — this is by design for security. If your server only allows passwords,
         you must first add an SSH key manually.
       </p>
+
+      {profiles.length > 0 && (
+        <div style={s.profileCard}>
+          <div style={{ fontSize: 12, fontWeight: 500, color: "#a1a1aa", marginBottom: 8 }}>
+            Saved Profiles
+          </div>
+          {profiles.map((p) => (
+            <div
+              key={p.id}
+              style={s.profileItem}
+              onClick={() => handleLoadProfile(p)}
+            >
+              <div>
+                <span style={{ fontWeight: 500 }}>{p.name}</span>
+                <span style={{ color: "#71717a", marginLeft: 8, fontSize: 11 }}>
+                  {p.username}@{p.host}:{p.port}
+                </span>
+                {p.is_tailscale_ip && (
+                  <span style={{ color: "#22c55e", marginLeft: 6, fontSize: 10 }}>Tailscale</span>
+                )}
+              </div>
+              <button
+                style={s.profileDelete}
+                onClick={(e) => handleDeleteProfile(p.id, e)}
+              >
+                Remove
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
 
       <div style={s.formGroup}>
         <label style={s.label}>Server Hostname / IP</label>
@@ -212,12 +340,42 @@ export function ConnectionStep({ config, updateConfig, connected, setConnected, 
         >
           {loading ? "Testing..." : "Test Connection"}
         </button>
+        {connected && !showSaveProfile && (
+          <button style={s.btnSave} onClick={() => setShowSaveProfile(true)}>
+            Save Profile
+          </button>
+        )}
         {connected && (
           <button style={s.btnSecondary} onClick={onNext}>
             Continue to Preflight Audit
           </button>
         )}
       </div>
+
+      {showSaveProfile && (
+        <div style={{ marginTop: 12, display: "flex", gap: 8, alignItems: "center" }}>
+          <input
+            style={{ ...s.input, width: 200 }}
+            placeholder="Profile name (e.g., My VPS)"
+            value={profileName}
+            onChange={(e) => setProfileName(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && handleSaveProfile()}
+          />
+          <button
+            style={{ ...s.btnSave, marginTop: 0, marginLeft: 0 }}
+            onClick={handleSaveProfile}
+            disabled={!profileName.trim()}
+          >
+            Save
+          </button>
+          <button
+            style={{ ...s.fileInput, marginTop: 0 }}
+            onClick={() => setShowSaveProfile(false)}
+          >
+            Cancel
+          </button>
+        </div>
+      )}
 
       {result && (
         <div style={{ ...s.result, ...s.successResult }}>

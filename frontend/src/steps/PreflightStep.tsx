@@ -5,6 +5,7 @@ import { StatusBadge } from "../components/StatusBadge";
 interface Props {
   config: ConnectionConfig;
   onNext: () => void;
+  onComplete: () => void;
 }
 
 const s: Record<string, React.CSSProperties> = {
@@ -83,7 +84,7 @@ function CheckRow({ check }: { check: CheckResult }) {
   );
 }
 
-export function PreflightStep({ config, onNext }: Props) {
+export function PreflightStep({ config, onNext, onComplete }: Props) {
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<PreflightResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -98,6 +99,7 @@ export function PreflightStep({ config, onNext }: Props) {
         username: config.username, keyPath: config.key_path,
       })) as PreflightResult;
       setResult(res);
+      onComplete();
     } catch (e: any) {
       setError(String(e));
     }

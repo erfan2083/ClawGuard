@@ -6,7 +6,10 @@ import { CommandBlock } from "../components/CommandBlock";
 interface Props {
   config: ConnectionConfig;
   onNext: () => void;
+  onComplete: () => void;
 }
+
+const USERNAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,31}$/;
 
 const s: Record<string, React.CSSProperties> = {
   h2: { fontSize: 20, fontWeight: 600, color: "#f4f4f5", marginBottom: 4 },
@@ -54,7 +57,7 @@ const s: Record<string, React.CSSProperties> = {
   },
 };
 
-export function SshHardeningStep({ config, onNext }: Props) {
+export function SshHardeningStep({ config, onNext, onComplete }: Props) {
   const [sshConfig, setSshConfig] = useState<SshConfigInfo | null>(null);
   const [preview, setPreview] = useState<HardeningPreview | null>(null);
   const [result, setResult] = useState<HardeningResult | null>(null);
@@ -91,8 +94,24 @@ export function SshHardeningStep({ config, onNext }: Props) {
     setLoading("");
   };
 
+  const usernameValid = USERNAME_RE.test(newUser);
+
   const apply = async () => {
-    if (!confirm("This will apply SSH hardening. A rollback will be attempted automatically if validation fails. Continue?")) return;
+    if (!usernameValid) {
+      setError("Username must be 1-32 alphanumeric characters, hyphens, or underscores (cannot start with hyphen).");
+      return;
+    }
+    let confirmed = false;
+    try {
+      const { confirm: tauriConfirm } = await import("@tauri-apps/plugin-dialog");
+      confirmed = await tauriConfirm(
+        "This will apply SSH hardening. A rollback will be attempted automatically if validation fails. Continue?",
+        { title: "Confirm SSH Hardening", kind: "warning" }
+      );
+    } catch {
+      confirmed = window.confirm("This will apply SSH hardening. A rollback will be attempted automatically if validation fails. Continue?");
+    }
+    if (!confirmed) return;
     setLoading("apply");
     setError(null);
     try {
@@ -103,12 +122,23 @@ export function SshHardeningStep({ config, onNext }: Props) {
         newUsername: newUser,
       })) as HardeningResult;
       setResult(res);
+      if (res.success) onComplete();
     } catch (e: any) { setError(String(e)); }
     setLoading("");
   };
 
   const rollback = async () => {
-    if (!confirm("This will remove ClawGuard SSH hardening and reload sshd. Continue?")) return;
+    let confirmed = false;
+    try {
+      const { confirm: tauriConfirm } = await import("@tauri-apps/plugin-dialog");
+      confirmed = await tauriConfirm(
+        "This will remove ClawGuard SSH hardening and reload sshd. Continue?",
+        { title: "Confirm Rollback", kind: "warning" }
+      );
+    } catch {
+      confirmed = window.confirm("This will remove ClawGuard SSH hardening and reload sshd. Continue?");
+    }
+    if (!confirmed) return;
     setLoading("rollback");
     try {
       const { invoke } = await import("@tauri-apps/api/core");
@@ -116,8 +146,20 @@ export function SshHardeningStep({ config, onNext }: Props) {
         host: config.host, port: config.port,
         username: config.username, keyPath: config.key_path,
       });
-      alert(msg);
-    } catch (e: any) { alert("Rollback error: " + String(e)); }
+      try {
+        const { message: tauriMessage } = await import("@tauri-apps/plugin-dialog");
+        await tauriMessage(String(msg), { title: "Rollback Result" });
+      } catch {
+        window.alert(msg);
+      }
+    } catch (e: any) {
+      try {
+        const { message: tauriMessage } = await import("@tauri-apps/plugin-dialog");
+        await tauriMessage("Rollback error: " + String(e), { title: "Error", kind: "error" });
+      } catch {
+        window.alert("Rollback error: " + String(e));
+      }
+    }
     setLoading("");
   };
 
@@ -161,10 +203,15 @@ export function SshHardeningStep({ config, onNext }: Props) {
           <div style={{ marginTop: 20 }}>
             <label style={s.label}>New non-root username</label>
             <input style={s.input} value={newUser} onChange={(e) => setNewUser(e.target.value)} placeholder="clawadmin" />
+            {newUser && !usernameValid && (
+              <div style={{ color: "#ef4444", fontSize: 11, marginTop: 4 }}>
+                Only letters, numbers, hyphens, underscores (1-32 chars, cannot start with hyphen).
+              </div>
+            )}
           </div>
 
           <div style={{ marginTop: 16, display: "flex", gap: 8 }}>
-            <button style={{ ...s.btn, opacity: loading === "preview" ? 0.6 : 1 }} onClick={fetchPreview} disabled={!!loading || !newUser}>
+            <button style={{ ...s.btn, opacity: loading === "preview" ? 0.6 : 1 }} onClick={fetchPreview} disabled={!!loading || !usernameValid}>
               {loading === "preview" ? "Generating..." : "Preview Changes"}
             </button>
             <button style={s.btnDanger} onClick={rollback} disabled={!!loading}>

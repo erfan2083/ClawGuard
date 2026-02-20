@@ -6,6 +6,7 @@ import { CommandBlock } from "../components/CommandBlock";
 interface Props {
   config: ConnectionConfig;
   onNext: () => void;
+  onComplete: () => void;
 }
 
 const s: Record<string, React.CSSProperties> = {
@@ -35,7 +36,7 @@ const s: Record<string, React.CSSProperties> = {
   },
 };
 
-export function OpenClawStep({ config, onNext }: Props) {
+export function OpenClawStep({ config, onNext, onComplete }: Props) {
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState<OpenClawStatus | null>(null);
   const [installCmds, setInstallCmds] = useState<string[] | null>(null);
@@ -51,6 +52,7 @@ export function OpenClawStep({ config, onNext }: Props) {
         username: config.username, keyPath: config.key_path,
       })) as OpenClawStatus;
       setStatus(res);
+      onComplete();
       if (!res.installed) {
         const cmds = (await invoke("get_openclaw_install_commands")) as string[];
         setInstallCmds(cmds);

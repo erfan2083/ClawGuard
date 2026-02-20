@@ -5,6 +5,7 @@ import { StatusBadge } from "../components/StatusBadge";
 interface Props {
   config: ConnectionConfig;
   onNext: () => void;
+  onComplete: () => void;
 }
 
 const s: Record<string, React.CSSProperties> = {
@@ -48,7 +49,7 @@ const s: Record<string, React.CSSProperties> = {
   bullet: { color: "#3b82f6", fontWeight: 700, flexShrink: 0 },
 };
 
-export function FirewallStep({ config, onNext }: Props) {
+export function FirewallStep({ config, onNext, onComplete }: Props) {
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<FirewallResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -63,6 +64,7 @@ export function FirewallStep({ config, onNext }: Props) {
         username: config.username, keyPath: config.key_path,
       })) as FirewallResult;
       setResult(res);
+      onComplete();
     } catch (e: any) { setError(String(e)); }
     setLoading(false);
   };
