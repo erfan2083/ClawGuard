@@ -1,5 +1,5 @@
 import { useState, useCallback } from "react";
-import type { ConnectionConfig, WizardStep, SecurityReport } from "./types";
+import type { ConnectionConfig, WizardStep, SecurityReport, CompletedSteps } from "./types";
 import { Sidebar } from "./components/Sidebar";
 import { SecurityScoreBar } from "./components/SecurityScoreBar";
 import { LogPanel } from "./components/LogPanel";
@@ -100,9 +100,15 @@ function App() {
   const [report, setReport] = useState<SecurityReport | null>(null);
   const [showLog, setShowLog] = useState(false);
   const [dryRun, setDryRun] = useState(false);
+  const [completedSteps, setCompletedSteps] = useState<CompletedSteps>({});
+  const [dataIsolationChecked, setDataIsolationChecked] = useState<Record<string, boolean>>({});
 
   const updateConfig = useCallback((updates: Partial<ConnectionConfig>) => {
     setConfig((prev) => ({ ...prev, ...updates }));
+  }, []);
+
+  const markComplete = useCallback((step: WizardStep) => {
+    setCompletedSteps((prev) => ({ ...prev, [step]: true }));
   }, []);
 
   const handleToggleDryRun = useCallback(async () => {
@@ -126,32 +132,77 @@ function App() {
             connected={connected}
             setConnected={setConnected}
             onNext={() => setCurrentStep("preflight")}
+            onComplete={() => markComplete("connection")}
           />
         );
       case "preflight":
-        return <PreflightStep config={config} onNext={() => setCurrentStep("tailscale")} />;
+        return (
+          <PreflightStep
+            config={config}
+            onNext={() => setCurrentStep("tailscale")}
+            onComplete={() => markComplete("preflight")}
+          />
+        );
       case "tailscale":
         return (
-          <TailscaleStep config={config} onNext={() => setCurrentStep("ssh-hardening")} />
+          <TailscaleStep
+            config={config}
+            onNext={() => setCurrentStep("ssh-hardening")}
+            onComplete={() => markComplete("tailscale")}
+          />
         );
       case "ssh-hardening":
         return (
-          <SshHardeningStep config={config} onNext={() => setCurrentStep("firewall")} />
+          <SshHardeningStep
+            config={config}
+            onNext={() => setCurrentStep("firewall")}
+            onComplete={() => markComplete("ssh-hardening")}
+          />
         );
       case "firewall":
-        return <FirewallStep config={config} onNext={() => setCurrentStep("openclaw")} />;
+        return (
+          <FirewallStep
+            config={config}
+            onNext={() => setCurrentStep("openclaw")}
+            onComplete={() => markComplete("firewall")}
+          />
+        );
       case "openclaw":
         return (
-          <OpenClawStep config={config} onNext={() => setCurrentStep("dashboard")} />
+          <OpenClawStep
+            config={config}
+            onNext={() => setCurrentStep("dashboard")}
+            onComplete={() => markComplete("openclaw")}
+          />
         );
       case "dashboard":
         return (
-          <DashboardStep config={config} onNext={() => setCurrentStep("data-isolation")} />
+          <DashboardStep
+            config={config}
+            onNext={() => setCurrentStep("data-isolation")}
+            onComplete={() => markComplete("dashboard")}
+          />
         );
       case "data-isolation":
-        return <DataIsolationStep onNext={() => setCurrentStep("report")} />;
+        return (
+          <DataIsolationStep
+            onNext={() => setCurrentStep("report")}
+            onComplete={() => markComplete("data-isolation")}
+            checked={dataIsolationChecked}
+            setChecked={setDataIsolationChecked}
+          />
+        );
       case "report":
-        return <ReportStep config={config} report={report} setReport={setReport} />;
+        return (
+          <ReportStep
+            config={config}
+            report={report}
+            setReport={(r) => {
+              setReport(r);
+              markComplete("report");
+            }}
+          />
+        );
       default:
         return null;
     }
@@ -184,6 +235,7 @@ function App() {
           currentStep={currentStep}
           setCurrentStep={setCurrentStep}
           connected={connected}
+          completedSteps={completedSteps}
         />
         <div style={styles.content}>{renderStep()}</div>
         {showLog && <LogPanel />}

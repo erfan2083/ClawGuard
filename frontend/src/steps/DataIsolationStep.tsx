@@ -1,7 +1,8 @@
-import { useState } from "react";
-
 interface Props {
   onNext: () => void;
+  onComplete: () => void;
+  checked: Record<string, boolean>;
+  setChecked: (val: Record<string, boolean>) => void;
 }
 
 const s: Record<string, React.CSSProperties> = {
@@ -72,11 +73,12 @@ const CHECKLIST: ChecklistItem[] = [
   },
 ];
 
-export function DataIsolationStep({ onNext }: Props) {
-  const [checked, setChecked] = useState<Record<string, boolean>>({});
-
+export function DataIsolationStep({ onNext, onComplete, checked, setChecked }: Props) {
   const toggle = (id: string) => {
-    setChecked((prev) => ({ ...prev, [id]: !prev[id] }));
+    const next = { ...checked, [id]: !checked[id] };
+    setChecked(next);
+    const completed = Object.values(next).filter(Boolean).length;
+    if (completed >= CHECKLIST.length) onComplete();
   };
 
   const total = CHECKLIST.length;

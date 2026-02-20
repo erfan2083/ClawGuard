@@ -18,6 +18,12 @@ pub fn run() {
             activity_log::init_log(&app_handle);
             Ok(())
         })
+        .on_window_event(|_window, event| {
+            if let tauri::WindowEvent::Destroyed = event {
+                // Clean up the SSH tunnel on window close
+                let _ = tunnel::stop_tunnel();
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             // Connection
             commands::test_connection,

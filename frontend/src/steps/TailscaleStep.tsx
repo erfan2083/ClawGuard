@@ -6,6 +6,7 @@ import { StatusBadge } from "../components/StatusBadge";
 interface Props {
   config: ConnectionConfig;
   onNext: () => void;
+  onComplete: () => void;
 }
 
 const s: Record<string, React.CSSProperties> = {
@@ -39,7 +40,7 @@ const s: Record<string, React.CSSProperties> = {
   },
 };
 
-export function TailscaleStep({ config, onNext }: Props) {
+export function TailscaleStep({ config, onNext, onComplete }: Props) {
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState<TailscaleStatus | null>(null);
   const [installCmds, setInstallCmds] = useState<string[] | null>(null);
@@ -55,6 +56,7 @@ export function TailscaleStep({ config, onNext }: Props) {
         username: config.username, keyPath: config.key_path,
       })) as TailscaleStatus;
       setStatus(res);
+      if (res.installed && res.running) onComplete();
       if (!res.installed) {
         const cmds = (await invoke("get_tailscale_install_commands")) as string[];
         setInstallCmds(cmds);

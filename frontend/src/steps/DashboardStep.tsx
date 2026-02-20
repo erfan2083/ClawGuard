@@ -5,6 +5,7 @@ import { StatusBadge } from "../components/StatusBadge";
 interface Props {
   config: ConnectionConfig;
   onNext: () => void;
+  onComplete: () => void;
 }
 
 const s: Record<string, React.CSSProperties> = {
@@ -48,7 +49,7 @@ const s: Record<string, React.CSSProperties> = {
   },
 };
 
-export function DashboardStep({ config, onNext }: Props) {
+export function DashboardStep({ config, onNext, onComplete }: Props) {
   const [tunnelStatus, setTunnelStatus] = useState<TunnelStatus | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -81,6 +82,7 @@ export function DashboardStep({ config, onNext }: Props) {
         remotePort: 18789,
       })) as TunnelStatus;
       setTunnelStatus(res);
+      if (res.running) onComplete();
     } catch (e: any) { setError(String(e)); }
     setLoading(false);
   };
@@ -93,8 +95,13 @@ export function DashboardStep({ config, onNext }: Props) {
     } catch (e: any) { setError(String(e)); }
   };
 
-  const openDashboard = () => {
-    window.open("http://localhost:18789", "_blank");
+  const openDashboard = async () => {
+    try {
+      const { open } = await import("@tauri-apps/plugin-shell");
+      await open("http://localhost:18789");
+    } catch {
+      window.open("http://localhost:18789", "_blank");
+    }
   };
 
   return (

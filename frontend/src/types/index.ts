@@ -142,3 +142,5 @@ export type WizardStep =
   | "dashboard"
   | "data-isolation"
   | "report";
+
+export type CompletedSteps = Partial<Record<WizardStep, boolean>>;
